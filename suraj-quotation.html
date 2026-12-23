@@ -58,31 +58,31 @@
       color: inherit
     }
 
-.grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
-  align-items: start;
-}
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      align-items: start;
+    }
 
-.grid .company-name {
-  grid-column: span 2;
-}
+    .grid .company-name {
+      grid-column: span 2;
+    }
 
-.grid .company-address {
-  grid-column: span 2;
-}
+    .grid .company-address {
+      grid-column: span 2;
+    }
 
-@media(max-width:700px) {
-  .grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+    @media(max-width:700px) {
+      .grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
 
-  .grid .company-name,
-  .grid .company-address {
-    grid-column: 1 / -1;
-  }
-}
+      .grid .company-name,
+      .grid .company-address {
+        grid-column: 1 / -1;
+      }
+    }
 
     .item {
       display: grid;
@@ -180,6 +180,14 @@
       border-top: 1px solid #e3e6f0;
       padding: 6px 0
     }
+
+    td.description-cell {
+      padding-left: 10px !important;
+      padding-right: 10px !important;
+      text-align: left;
+      white-space: normal;
+      overflow-wrap: break-word;
+    }
   </style>
 </head>
 
@@ -199,36 +207,36 @@
         <label>To (Kind Att.)<input id="to"></label>
         <label>Work details<input id="work" placeholder="CLEANING WORK"></label>
       </div>
-     <h3 style="margin-top:14px">Quotation for</h3>
+      <h3 style="margin-top:14px">Quotation for</h3>
 
-<div class="grid">
+      <div class="grid">
 
-  <label class="company-name">
-    Company name
-    <input id="cname">
-  </label>
+        <label class="company-name">
+          Company name
+          <input id="cname">
+        </label>
 
-  <label class="company-address">
-    Address
-    <input id="caddr">
-  </label>
+        <label class="company-address">
+          Address
+          <input id="caddr">
+        </label>
 
-  <label>
-    Mobile
-    <input id="cphone" type="tel">
-  </label>
+        <label>
+          Mobile
+          <input id="cphone" type="tel">
+        </label>
 
-  <label>
-    PAN
-    <input id="cpan">
-  </label>
+        <label>
+          PAN
+          <input id="cpan">
+        </label>
 
-  <label>
-    GST
-    <input id="cgst">
-  </label>
+        <label>
+          GST
+          <input id="cgst">
+        </label>
 
-</div>
+      </div>
     </section>
     <section>
       <h3>Items</h3>
@@ -257,21 +265,21 @@
   <script>
     const $ = id => document.getElementById(id), KEY = 'suraj-quotes', F = ['no', 'date', 'valid', 'by', 'att', 'to', 'work', 'cname', 'caddr', 'cpan', 'cgst', 'cphone', 'gst', 'terms'];
     const TERMS = ['If you have any questions concerning this quotation, contact name, phone number, e-mail.', 'Permission to work in night also', 'All safety PPE and other resources to be provided by company', 'Water supply & electrical supply to be provided by the company', '50% of mobilization advance on work order value', 'Proper area for storing tools and tackles to be provided by the company', 'All fabrication material like plates, sheets, nuts, bolts etc. to be in Coraplast scope', 'All required labour for completing work on schedule is in our scope'].join('\n');
-    let db = JSON.parse(localStorage.getItem(KEY)) || {next: 19, quotes: {}}, opened = null;
-    const money = n => n.toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
-    const day = (add = 0) => {const d = new Date(); d.setDate(d.getDate() + add); return d.toLocaleDateString('en-CA')};
+    let db = JSON.parse(localStorage.getItem(KEY)) || { next: 19, quotes: {} }, opened = null;
+    const money = n => n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const day = (add = 0) => { const d = new Date(); d.setDate(d.getDate() + add); return d.toLocaleDateString('en-CA') };
     const dmy = s => s ? s.split('-').reverse().join('/') : '';
 
     function addItem(v = {}) {
       const r = document.createElement('div'); r.className = 'item';
       r.innerHTML = '<textarea class="d" rows="1" placeholder="Description"></textarea><input class="h" placeholder="HSN/SAC"><input class="q" type="number" min="0" step="any" placeholder="Qty"><input class="u" placeholder="Unit" list="units"><input class="p" type="number" min="0" step="any" placeholder="Unit price"><output></output><button aria-label="Remove item">×</button>';
       for (const k of ['d', 'h', 'q', 'u', 'p']) r.querySelector('.' + k).value = v[k] ?? '';
-      r.querySelector('button').onclick = () => {r.remove(); calc()};
+      r.querySelector('button').onclick = () => { r.remove(); calc() };
       $('items').append(r);
     }
     function read() {
       const o = {}; F.forEach(k => o[k] = $(k).value);
-      o.items = [...document.querySelectorAll('#items .item')].map(r => {const v = {}; for (const k of ['d', 'h', 'q', 'u', 'p']) v[k] = r.querySelector('.' + k).value; return v});
+      o.items = [...document.querySelectorAll('#items .item')].map(r => { const v = {}; for (const k of ['d', 'h', 'q', 'u', 'p']) v[k] = r.querySelector('.' + k).value; return v });
       o.cust = [o.cname, o.caddr, [o.cpan && 'PAN: ' + o.cpan, o.cgst && 'GST: ' + o.cgst].filter(Boolean).join('   '), o.cphone && 'Phone: ' + o.cphone].filter(Boolean).join('\n');
       return o;
     }
@@ -279,19 +287,19 @@
     function split(o) {
       if (o.cname !== undefined || !o.cust) return o;
       const L = o.cust.split('\n'), find = re => (o.cust.match(re) || [])[1] || '';
-      return {...o, cname: L[0], caddr: L.slice(1).filter(t => !/PAN:|GST:|Phone:/.test(t)).join(', '), cpan: find(/PAN:\s*(\S+)/), cgst: find(/GST:\s*(\S+)/), cphone: find(/Phone:\s*(.+)/)};
+      return { ...o, cname: L[0], caddr: L.slice(1).filter(t => !/PAN:|GST:|Phone:/.test(t)).join(', '), cpan: find(/PAN:\s*(\S+)/), cgst: find(/GST:\s*(\S+)/), cphone: find(/Phone:\s*(.+)/) };
     }
     function totals(o) {
       const sub = o.items.reduce((t, i) => t + Math.round(i.q * i.p * 100) / 100, 0), rows = [['Total', sub]];
       const tax = (n, p) => rows.push([n + ' ' + p + '%', Math.round(sub * p) / 100]);
-      if (o.gst === 'cs') {tax('CGST', 9); tax('SGST', 9)}
+      if (o.gst === 'cs') { tax('CGST', 9); tax('SGST', 9) }
       if (o.gst === 'i') tax('IGST', 18);
       rows.push(['Grand total', rows.reduce((t, r) => t + r[1], 0)]);
       return rows;
     }
     function calc() {
       const o = read();
-      document.querySelectorAll('#items .item').forEach((r, i) => {const v = o.items[i]; r.querySelector('output').textContent = v.q && v.p ? money(v.q * v.p) : ''});
+      document.querySelectorAll('#items .item').forEach((r, i) => { const v = o.items[i]; r.querySelector('output').textContent = v.q && v.p ? money(v.q * v.p) : '' });
       $('totals').innerHTML = totals(o).map(r => `<div><span>${r[0]}</span><b>₹${money(r[1])}</b></div>`).join('');
     }
     function load(o) {
@@ -308,7 +316,7 @@
     }
     function save() {
       const o = read(), n = +o.no;
-      if (!n) {alert('Enter a quotation number'); return }
+      if (!n) { alert('Enter a quotation number'); return }
       if (db.quotes[n] && opened !== n && !confirm('Quotation ' + n + ' is already saved. Replace it?')) return;
       db.quotes[n] = o; db.next = Math.max(db.next, n + 1); opened = n;
       localStorage.setItem(KEY, JSON.stringify(db)); list(); return o;
@@ -319,7 +327,7 @@
         const q = db.quotes[n], r = document.createElement('div'); r.className = 'saved';
         r.innerHTML = '<span></span><button>Open</button>';
         r.firstChild.textContent = `No. ${n}  |  ${dmy(q.date)}  |  ${q.cust.split('\n')[0]}  |  ${q.work}`;
-        r.lastChild.onclick = () => {opened = +n; load(q); scrollTo(0, 0)};
+        r.lastChild.onclick = () => { opened = +n; load(q); scrollTo(0, 0) };
         $('list').append(r);
       });
     }
@@ -327,11 +335,11 @@
       if (!window.jspdf) return alert('PDF tool did not load. Check your internet connection.');
       const doc = new window.jspdf.jsPDF('p', 'mm', 'a4'), blue = [29, 34, 112];
       doc.addImage($('head').src, 'JPEG', 10, 8, 190, 41);
-      doc.setFont('helvetica', 'bold').setFontSize(16).setTextColor(...blue).text('QUOTATION', 200, 57, {align: 'right'});
-      const grid = (startY, body, extra = {}) => {doc.autoTable({startY, body, theme: 'grid', margin: {left: 10, right: 10, top: 12, bottom: 12}, ...extra, styles: {fontSize: 10, textColor: 0, overflow: 'linebreak', cellPadding: 2.8, lineColor: 0, lineWidth: .25, valign: 'middle', ...extra.styles}}); return doc.lastAutoTable.finalY};
+      doc.setFont('helvetica', 'bold').setFontSize(16).setTextColor(...blue).text('QUOTATION', 200, 57, { align: 'right' });
+      const grid = (startY, body, extra = {}) => { doc.autoTable({ startY, body, theme: 'grid', margin: { left: 10, right: 10, top: 12, bottom: 12 }, ...extra, styles: { fontSize: 10, textColor: 0, overflow: 'linebreak', cellPadding: 2.8, lineColor: 0, lineWidth: .25, valign: 'middle', ...extra.styles } }); return doc.lastAutoTable.finalY };
       const dark = () => doc.setFont('helvetica', 'bold').setTextColor(15, 18, 45),
         light = () => doc.setFont('helvetica', 'normal').setTextColor(75, 75, 85);
-      const put = (t, x, yy) => {doc.text(t, x, yy); return x + doc.getTextWidth(t)};
+      const put = (t, x, yy) => { doc.text(t, x, yy); return x + doc.getTextWidth(t) };
       doc.setFontSize(12); dark(); put('Quotation For:', 12, 63);
       let ly = 69.5;
       [['KIND ATT. ' + o.att, true], ...o.cust.split('\n').map((t, i) => [t, i === 0])].forEach(([line, bold]) => {
@@ -340,39 +348,39 @@
         doc.setFontSize(11);
         if (parts.length > 1) {
           let x = 12;
-          parts.forEach((t, i) => {if (!t) return; i % 2 ? dark() : light(); x = put(t, x, ly)});
+          parts.forEach((t, i) => { if (!t) return; i % 2 ? dark() : light(); x = put(t, x, ly) });
           ly += 5.2;
         } else {
           bold ? dark() : light();
-          doc.splitTextToSize(line, 115).forEach(t => {put(t, 12, ly); ly += 5.2});
+          doc.splitTextToSize(line, 115).forEach(t => { put(t, 12, ly); ly += 5.2 });
         }
       });
       let ry = 69.5;
       [['Date', dmy(o.date)], ['Quotation #', String(o.no)], ['Valid until', dmy(o.valid)], ['Prepared by', o.by]].forEach(([k, v]) => {
         doc.setFontSize(11); dark(); put(k + ':', 137, ry); light();
-        doc.splitTextToSize(v || '-', 33).forEach(t => {put(t, 165, ry); ry += 5.2});
+        doc.splitTextToSize(v || '-', 33).forEach(t => { put(t, 165, ry); ry += 5.2 });
       });
       let y = Math.max(ly, ry) - 3;
-      const mid = {halign: 'center', fontStyle: 'bold'};
-      y = grid(y + 4, [[{content: 'To,', styles: {fontStyle: 'bold'}}, {content: 'Work Details', styles: mid}],
-      [{content: o.to || '', styles: {fontStyle: 'bold', minCellHeight: 8}}, {content: o.work, styles: {fontStyle: 'bold', fontSize: 12}}]],
-        {columnStyles: {0: {cellWidth: 81}, 1: {cellWidth: 109}}, styles: {cellPadding: 1.8}});
+      const mid = { halign: 'center', fontStyle: 'bold' };
+      y = grid(y + 4, [[{ content: 'To,', styles: { fontStyle: 'bold' } }, { content: 'Work Details', styles: mid }],
+      [{ content: o.to || '', styles: { fontStyle: 'bold', minCellHeight: 8 } }, { content: o.work, styles: { fontStyle: 'bold', fontSize: 12 } }]],
+        { columnStyles: { 0: { cellWidth: 81 }, 1: { cellWidth: 109 } }, styles: { cellPadding: 1.8 } });
       let sr = 0;
       y = grid(y, o.items.filter(i => i.d || i.q).map(i => [i.q ? ++sr : '', i.d, i.h, i.q, i.u, i.p ? money(+i.p) : '', i.q && i.p ? money(i.q * i.p) : '']), {
-        head: [['Sr No.', 'DESCRIPTION', 'HSN/SAC', 'QUANTITY', 'UNITS', 'UNIT PRICE', 'AMOUNT']], headStyles: {fillColor: [242, 242, 242], textColor: 0, halign: 'center', fontStyle: 'bold', fontSize: 9, cellPadding: {top: 3, bottom: 3, left: 1, right: 1}}, rowPageBreak: 'avoid',
-        columnStyles: {0: {cellWidth: 13, halign: 'center'}, 2: {cellWidth: 20, halign: 'center'}, 3: {cellWidth: 21, halign: 'center'}, 4: {cellWidth: 15, halign: 'center'}, 5: {cellWidth: 25, halign: 'right'}, 6: {cellWidth: 28, halign: 'right'}}
+        head: [['Sr No.', 'DESCRIPTION', 'HSN/SAC', 'QUANTITY', 'UNITS', 'UNIT PRICE', 'AMOUNT']], headStyles: { fillColor: [242, 242, 242], textColor: 0, halign: 'center', fontStyle: 'bold', fontSize: 9, cellPadding: { top: 3, bottom: 3, left: 1, right: 1 } }, rowPageBreak: 'avoid',
+        columnStyles: { 0: { cellWidth: 13, halign: 'center' }, 2: { cellWidth: 20, halign: 'center' }, 3: { cellWidth: 21, halign: 'center' }, 4: { cellWidth: 15, halign: 'center' }, 5: { cellWidth: 25, halign: 'right' }, 6: { cellWidth: 28, halign: 'right' } }
       });
       const t = totals(o);
-      y = grid(y, t.map((r, i) => [r[0], 'Rs. ' + money(r[1])]), {margin: {left: 120, right: 10, top: 12, bottom: 12}, pageBreak: 'avoid', styles: {cellPadding: 1.9}, columnStyles: {1: {halign: 'right'}}, didParseCell: d => {if (d.row.index === t.length - 1) d.cell.styles.fontStyle = 'bold'}});
+      y = grid(y, t.map((r, i) => [r[0], 'Rs. ' + money(r[1])]), { margin: { left: 120, right: 10, top: 12, bottom: 12 }, pageBreak: 'avoid', styles: { cellPadding: 1.9 }, columnStyles: { 1: { halign: 'right' } }, didParseCell: d => { if (d.row.index === t.length - 1) d.cell.styles.fontStyle = 'bold' } });
       const terms = o.terms.split('\n').filter(x => x.trim());
       if (terms.length) y = grid(y + 7, terms.map((x, i) => [(i + 1) + '.', x.trim()]), {
-        head: [[{content: 'TERMS & CONDITIONS', colSpan: 2}]], theme: 'plain', pageBreak: 'avoid',
-        headStyles: {textColor: blue, fontStyle: 'bold', fontSize: 12.5}, styles: {fontSize: 11, textColor: [75, 75, 85], lineWidth: 0, cellPadding: {top: 1.3, bottom: 1.3, left: 2, right: 1}},
-        columnStyles: {0: {cellWidth: 9, fontStyle: 'bold', textColor: [15, 18, 45]}}
+        head: [[{ content: 'TERMS & CONDITIONS', colSpan: 2 }]], theme: 'plain', pageBreak: 'avoid',
+        headStyles: { textColor: blue, fontStyle: 'bold', fontSize: 12.5 }, styles: { fontSize: 11, textColor: [75, 75, 85], lineWidth: 0, cellPadding: { top: 1.3, bottom: 1.3, left: 2, right: 1 } },
+        columnStyles: { 0: { cellWidth: 9, fontStyle: 'bold', textColor: [15, 18, 45] } }
       });
-      if (y > 263) {doc.addPage(); y = 15}
-      doc.setFontSize(10).setTextColor(20).text('For Suraj Engineering', 200, y + 7, {align: 'right'}).text('Authorised signature', 200, y + 23, {align: 'right'});
-      doc.setTextColor(...blue).text('THANK YOU FOR YOUR BUSINESS!', 90, y + 23, {align: 'center'});
+      if (y > 263) { doc.addPage(); y = 15 }
+      doc.setFontSize(10).setTextColor(20).text('For Suraj Engineering', 200, y + 7, { align: 'right' }).text('Authorised signature', 200, y + 23, { align: 'right' });
+      doc.setTextColor(...blue).text('THANK YOU FOR YOUR BUSINESS!', 90, y + 23, { align: 'center' });
       for (let i = 1; i <= doc.getNumberOfPages(); i++) {
         doc.setPage(i).setDrawColor(...blue).setLineWidth(.6).rect(5, 5, 200, 287);
       }
@@ -380,10 +388,10 @@
     }
     document.body.insertAdjacentHTML('beforeend', '<datalist id="units"><option>NOS<option>AU<option>KG<option>SQ.FT<option>RFT</datalist>');
     document.querySelector('main').oninput = calc;
-    $('add').onclick = () => {addItem(); calc()};
-    $('save').onclick = () => {if (save()) alert('Saved')};
-    $('pdf').onclick = () => {const o = save(); if (o) makePDF(o)};
-    $('new').onclick = () => {if (confirm('Start a new quotation? Unsaved changes will be lost.')) {fresh(); scrollTo(0, 0)} };
+    $('add').onclick = () => { addItem(); calc() };
+    $('save').onclick = () => { if (save()) alert('Saved') };
+    $('pdf').onclick = () => { const o = save(); if (o) makePDF(o) };
+    $('new').onclick = () => { if (confirm('Start a new quotation? Unsaved changes will be lost.')) { fresh(); scrollTo(0, 0) } };
     fresh(); list();
   </script>
 </body>
