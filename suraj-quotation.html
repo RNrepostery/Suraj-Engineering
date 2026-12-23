@@ -58,11 +58,31 @@
       color: inherit
     }
 
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 10px
-    }
+.grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  align-items: start;
+}
+
+.grid .company-name {
+  grid-column: span 2;
+}
+
+.grid .company-address {
+  grid-column: span 2;
+}
+
+@media(max-width:700px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .grid .company-name,
+  .grid .company-address {
+    grid-column: 1 / -1;
+  }
+}
 
     .item {
       display: grid;
@@ -179,14 +199,36 @@
         <label>To (Kind Att.)<input id="to"></label>
         <label>Work details<input id="work" placeholder="CLEANING WORK"></label>
       </div>
-      <h3 style="margin-top:14px">Quotation for</h3>
-      <div class="grid">
-        <label>Company name<input id="cname"></label>
-        <label>Address<input id="caddr"></label>
-        <label>PAN<input id="cpan"></label>
-        <label>GST<input id="cgst"></label>
-        <label>Phone<input id="cphone" type="tel"></label>
-      </div>
+     <h3 style="margin-top:14px">Quotation for</h3>
+
+<div class="grid">
+
+  <label class="company-name">
+    Company name
+    <input id="cname">
+  </label>
+
+  <label class="company-address">
+    Address
+    <input id="caddr">
+  </label>
+
+  <label>
+    Mobile
+    <input id="cphone" type="tel">
+  </label>
+
+  <label>
+    PAN
+    <input id="cpan">
+  </label>
+
+  <label>
+    GST
+    <input id="cgst">
+  </label>
+
+</div>
     </section>
     <section>
       <h3>Items</h3>
