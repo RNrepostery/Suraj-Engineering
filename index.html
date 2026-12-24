@@ -181,6 +181,32 @@
       padding: 6px 0
     }
 
+    #pdfStatus {
+      margin-top: 8px;
+      padding: 8px 10px;
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: 500
+    }
+
+    #pdfStatus.ok {
+      background: #e8f5e9;
+      border: 1px solid #a5d6a7;
+      color: #1b5e20
+    }
+
+    #pdfStatus.warn {
+      background: #fff8e1;
+      border: 1px solid #ffe082;
+      color: #795548
+    }
+
+    #pdfStatus.err {
+      background: #ffebee;
+      border: 1px solid #ef9a9a;
+      color: #b71c1c
+    }
+
     td.description-cell {
       padding-left: 10px !important;
       padding-right: 10px !important;
@@ -253,8 +279,12 @@
       <div id="totals"></div>
     </section>
     <section><label>Terms and conditions (one per line)<textarea id="terms" rows="9"></textarea></label></section>
-    <section class="bar"><button class="main" id="pdf">Save and download PDF</button><button
-        id="save">Save</button><button id="new">New quotation</button></section>
+    <section>
+      <div class="bar"><button class="main" id="pdf">Save and download PDF</button><button
+          id="save">Save</button><button id="uploadPdf">Upload PDF to edit</button><input id="pdfFile" type="file"
+          accept="application/pdf,.pdf" hidden><button id="new">New quotation</button></div>
+      <div id="pdfStatus" hidden></div>
+    </section>
     <section>
       <h3>Saved quotations</h3>
       <div id="list"></div>
@@ -262,6 +292,8 @@
   </main>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
   <script>
     const $ = id => document.getElementById(id), KEY = 'suraj-quotes', F = ['no', 'date', 'valid', 'by', 'att', 'to', 'work', 'cname', 'caddr', 'cpan', 'cgst', 'cphone', 'gst', 'terms'];
     const TERMS = ['If you have any questions concerning this quotation, contact name, phone number, e-mail.', 'Permission to work in night also', 'All safety PPE and other resources to be provided by company', 'Water supply & electrical supply to be provided by the company', '50% of mobilization advance on work order value', 'Proper area for storing tools and tackles to be provided by the company', 'All fabrication material like plates, sheets, nuts, bolts etc. to be in Coraplast scope', 'All required labour for completing work on schedule is in our scope'].join('\n');
@@ -269,6 +301,41 @@
     const money = n => n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const day = (add = 0) => { const d = new Date(); d.setDate(d.getDate() + add); return d.toLocaleDateString('en-CA') };
     const dmy = s => s ? s.split('-').reverse().join('/') : '';
+    const ymd = s => {
+      const m = String(s || '').match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})$/);
+      return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : '';
+    };
+    const cleanNum = s => String(s || '').replace(/[^\d.]/g, '');
+    const PDF_META_PREFIX = 'SURAJ_QUOTE_V1:', PDF_META_SUFFIX = ':END_SURAJ_QUOTE_V1';
+
+    function setStatus(msg, kind = 'ok') {
+      const el = $('pdfStatus');
+      if (!msg) { el.hidden = true; el.textContent = ''; el.className = ''; return; }
+      el.hidden = false; el.textContent = msg; el.className = kind;
+    }
+    function encodeQuoteData(o) {
+      const bytes = new TextEncoder().encode(JSON.stringify(o));
+      let bin = '';
+      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      return PDF_META_PREFIX + btoa(bin) + PDF_META_SUFFIX;
+    }
+    function decodeQuoteText(text) {
+      if (!text) return null;
+      const start = text.indexOf(PDF_META_PREFIX);
+      if (start === -1) return null;
+      const end = text.indexOf(PDF_META_SUFFIX, start + PDF_META_PREFIX.length);
+      if (end === -1) return null;
+      const b64 = text.slice(start + PDF_META_PREFIX.length, end).replace(/[\s\\\r\n]+/g, '');
+      const bin = atob(b64);
+      const utf8 = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) utf8[i] = bin.charCodeAt(i);
+      const parsed = JSON.parse(new TextDecoder('utf-8').decode(utf8));
+      return parsed && typeof parsed === 'object' ? parsed : null;
+    }
+    function decodeQuoteData(bytes) {
+      try { return decodeQuoteText(new TextDecoder('latin1').decode(bytes)); }
+      catch { return null; }
+    }
 
     function addItem(v = {}) {
       const r = document.createElement('div'); r.className = 'item';
@@ -327,13 +394,18 @@
         const q = db.quotes[n], r = document.createElement('div'); r.className = 'saved';
         r.innerHTML = '<span></span><button>Open</button>';
         r.firstChild.textContent = `No. ${n}  |  ${dmy(q.date)}  |  ${q.cust.split('\n')[0]}  |  ${q.work}`;
-        r.lastChild.onclick = () => { opened = +n; load(q); scrollTo(0, 0) };
+        r.lastChild.onclick = () => { opened = +n; setStatus(''); load(q); scrollTo(0, 0) };
         $('list').append(r);
       });
     }
     function makePDF(o) {
       if (!window.jspdf) return alert('PDF tool did not load. Check your internet connection.');
       const doc = new window.jspdf.jsPDF('p', 'mm', 'a4'), blue = [29, 34, 112];
+      doc.setProperties({
+        title: `Quotation No. ${o.no}`,
+        subject: `Suraj Engineering Quotation ${o.no}`,
+        keywords: encodeQuoteData(o)
+      });
       doc.addImage($('head').src, 'JPEG', 10, 8, 190, 41);
       doc.setFont('helvetica', 'bold').setFontSize(16).setTextColor(...blue).text('QUOTATION', 200, 57, { align: 'right' });
       const grid = (startY, body, extra = {}) => { doc.autoTable({ startY, body, theme: 'grid', margin: { left: 10, right: 10, top: 12, bottom: 12 }, ...extra, styles: { fontSize: 10, textColor: 0, overflow: 'linebreak', cellPadding: 2.8, lineColor: 0, lineWidth: .25, valign: 'middle', ...extra.styles } }); return doc.lastAutoTable.finalY };
@@ -368,7 +440,7 @@
       let sr = 0;
       y = grid(y, o.items.filter(i => i.d || i.q).map(i => [i.q ? ++sr : '', i.d, i.h, i.q, i.u, i.p ? money(+i.p) : '', i.q && i.p ? money(i.q * i.p) : '']), {
         head: [['Sr No.', 'DESCRIPTION', 'HSN/SAC', 'QUANTITY', 'UNITS', 'UNIT PRICE', 'AMOUNT']], headStyles: { fillColor: [242, 242, 242], textColor: 0, halign: 'center', fontStyle: 'bold', fontSize: 9, cellPadding: { top: 3, bottom: 3, left: 1, right: 1 } }, rowPageBreak: 'avoid',
-        columnStyles: { 0: { cellWidth: 13, halign: 'center' }, 2: { cellWidth: 20, halign: 'center' }, 3: { cellWidth: 21, halign: 'center' }, 4: { cellWidth: 15, halign: 'center' }, 5: { cellWidth: 25, halign: 'right' }, 6: { cellWidth: 28, halign: 'right' } }
+        columnStyles: { 0: { cellWidth: 13, halign: 'center' }, 2: { cellWidth: 20, halign: 'center' }, 3: { cellWidth: 21, halign: 'center' }, 4: { cellWidth: 16, halign: 'center', cellPadding: { top: 2.8, bottom: 2.8, left: 1.5, right: 1.5 } }, 5: { cellWidth: 24, halign: 'right', cellPadding: { top: 2.8, bottom: 2.8, left: 1.5, right: 1.5 } }, 6: { cellWidth: 28, halign: 'right' } }
       });
       const t = totals(o);
       y = grid(y, t.map((r, i) => [r[0], 'Rs. ' + money(r[1])]), { margin: { left: 120, right: 10, top: 12, bottom: 12 }, pageBreak: 'avoid', styles: { cellPadding: 1.9 }, columnStyles: { 1: { halign: 'right' } }, didParseCell: d => { if (d.row.index === t.length - 1) d.cell.styles.fontStyle = 'bold' } });
@@ -386,12 +458,434 @@
       }
       doc.save(`Quotation_NO_${o.no}.pdf`);
     }
+    function ptToMm(v) { return v * 25.4 / 72; }
+    function mulMat(m1, m2) {
+      return [
+        m1[0] * m2[0] + m1[2] * m2[1],
+        m1[1] * m2[0] + m1[3] * m2[1],
+        m1[0] * m2[2] + m1[2] * m2[3],
+        m1[1] * m2[2] + m1[3] * m2[3],
+        m1[0] * m2[4] + m1[2] * m2[5] + m1[4],
+        m1[1] * m2[4] + m1[3] * m2[5] + m1[5]
+      ];
+    }
+    async function extractTableLines(page, pageH) {
+      const OPS = window.pdfjsLib.OPS;
+      const opList = await page.getOperatorList();
+      const stack = [];
+      let ctm = [1, 0, 0, 1, 0, 0];
+      const hSegs = [], vSegs = [];
+      const addSeg = (x1, y1, x2, y2) => {
+        const p1x = ptToMm(ctm[0] * x1 + ctm[2] * y1 + ctm[4]);
+        const p1y = ptToMm(pageH - (ctm[1] * x1 + ctm[3] * y1 + ctm[5]));
+        const p2x = ptToMm(ctm[0] * x2 + ctm[2] * y2 + ctm[4]);
+        const p2y = ptToMm(pageH - (ctm[1] * x2 + ctm[3] * y2 + ctm[5]));
+        if (Math.abs(p1y - p2y) < 0.6 && Math.abs(p2x - p1x) > 3) {
+          hSegs.push({ y: (p1y + p2y) / 2, x1: Math.min(p1x, p2x), x2: Math.max(p1x, p2x) });
+        } else if (Math.abs(p1x - p2x) < 0.6 && Math.abs(p2y - p1y) > 2) {
+          vSegs.push({ x: (p1x + p2x) / 2, y1: Math.min(p1y, p2y), y2: Math.max(p1y, p2y) });
+        }
+      };
+      for (let i = 0; i < opList.fnArray.length; i++) {
+        const fn = opList.fnArray[i], args = opList.argsArray[i];
+        if (fn === OPS.save) stack.push(ctm.slice());
+        else if (fn === OPS.restore) ctm = stack.pop() || [1, 0, 0, 1, 0, 0];
+        else if (fn === OPS.transform) ctm = mulMat(ctm, args);
+        else if (fn === OPS.constructPath) {
+          const ops = args[0] || [], coords = args[1] || [];
+          let ci = 0, cx = 0, cy = 0, sx = 0, sy = 0;
+          for (const op of ops) {
+            if (op === OPS.moveTo) { cx = sx = coords[ci++]; cy = sy = coords[ci++]; }
+            else if (op === OPS.lineTo) { const nx = coords[ci++], ny = coords[ci++]; addSeg(cx, cy, nx, ny); cx = nx; cy = ny; }
+            else if (op === OPS.curveTo) ci += 6;
+            else if (op === OPS.curveTo2 || op === OPS.curveTo3) ci += 4;
+            else if (op === OPS.closePath) { addSeg(cx, cy, sx, sy); cx = sx; cy = sy; }
+            else if (op === OPS.rectangle) {
+              const x = coords[ci++], y = coords[ci++], w = coords[ci++], h = coords[ci++];
+              addSeg(x, y, x + w, y);
+              addSeg(x, y + h, x + w, y + h);
+              addSeg(x, y, x, y + h);
+              addSeg(x + w, y, x + w, y + h);
+            }
+          }
+        }
+      }
+      // Cluster horizontal segments by Y and keep lines spanning most of the table width
+      hSegs.sort((a, b) => a.y - b.y);
+      const clusters = [];
+      for (const s of hSegs) {
+        if (s.y <= 6 || s.y >= 290) continue; // ignore outer page border
+        const last = clusters[clusters.length - 1];
+        if (last && Math.abs(s.y - last.y) < 0.8) {
+          last.y = (last.y * last.n + s.y) / (last.n + 1);
+          last.n++;
+          last.x1 = Math.min(last.x1, s.x1);
+          last.x2 = Math.max(last.x2, s.x2);
+        } else {
+          clusters.push({ y: s.y, n: 1, x1: s.x1, x2: s.x2 });
+        }
+      }
+      const hLines = clusters.filter(c => (c.x2 - c.x1) >= 140 && c.x1 <= 20 && c.x2 >= 180).map(c => c.y);
+      return { hLines, vSegs };
+    }
+    function groupLines(items, yTol = 2.0) {
+      const sorted = items.slice().sort((a, b) => a.y - b.y || a.x - b.x);
+      const lines = [];
+      for (const it of sorted) {
+        const last = lines[lines.length - 1];
+        if (last && Math.abs(it.y - last.y) <= yTol) {
+          last.items.push(it);
+          last.y = (last.y * (last.items.length - 1) + it.y) / last.items.length;
+        } else {
+          lines.push({ y: it.y, items: [it] });
+        }
+      }
+      lines.forEach(l => l.items.sort((a, b) => a.x - b.x));
+      return lines;
+    }
+    function joinLine(items) {
+      if (!items.length) return '';
+      let out = items[0].str;
+      for (let i = 1; i < items.length; i++) {
+        const prev = items[i - 1], cur = items[i];
+        const gap = cur.x - (prev.x + prev.w);
+        if (gap > 2.5 && !/\s$/.test(out) && !/^\s/.test(cur.str)) out += '   ';
+        else if (gap > 0.6 && !/\s$/.test(out) && !/^\s/.test(cur.str)) out += ' ';
+        out += cur.str;
+      }
+      return out.trim();
+    }
+    function findTableColBounds(headerItems, vSegs = [], hdrY = 0) {
+      const fallback = [10, 23, 91, 111, 132, 148, 172, 200];
+      // Cluster vertical lines that cross the table header row
+      const relevant = vSegs
+        .filter(s => s.x > 4 && s.x < 206 && s.y1 <= hdrY + 2.5 && s.y2 >= hdrY - 2.5)
+        .sort((a, b) => a.x - b.x);
+      const vXs = [];
+      for (const s of relevant) {
+        const last = vXs[vXs.length - 1];
+        if (last && Math.abs(s.x - last.x) < 0.9) {
+          last.x = (last.x * last.n + s.x) / (last.n + 1);
+          last.n++;
+        } else {
+          vXs.push({ x: s.x, n: 1 });
+        }
+      }
+      const lines = vXs.map(v => v.x);
+      if (lines.length === 8) return lines;
+
+      // Match actual header labels to nearest vertical dividers between columns
+      const find = re => {
+        const hit = headerItems.find(it => re.test(it.str.trim()));
+        return hit ? { l: hit.x, r: hit.x + hit.w, c: hit.x + hit.w / 2 } : null;
+      };
+      const cols = [
+        find(/^SR\b/i),
+        find(/DESCRIPTION/i),
+        find(/HSN/i),
+        find(/QUANTITY/i),
+        find(/^UNITS?$/i),
+        find(/PRICE/i),
+        find(/AMOUNT/i)
+      ];
+      if (cols.some(Boolean) && lines.length >= 6) {
+        const bounds = new Array(8);
+        for (let i = 0; i < 6; i++) {
+          const a = cols[i], b = cols[i + 1];
+          if (a && b) {
+            const between = lines.filter(x => x > a.c && x < b.c);
+            if (between.length) {
+              // Pick divider closest to expected gap (for Sr/Desc, prefer rightmost edge of Sr label)
+              const target = i === 0 ? a.r + 3 : (a.c + b.c) / 2;
+              bounds[i + 1] = between.reduce((best, x) => Math.abs(x - target) < Math.abs(best - target) ? x : best);
+            } else {
+              bounds[i + 1] = i === 0 ? Math.min(a.r + 4, (a.r + b.l) / 2) : (a.c + b.c) / 2;
+            }
+          } else {
+            bounds[i + 1] = fallback[i + 1];
+          }
+        }
+        bounds[0] = Math.min(...lines, fallback[0]);
+        bounds[7] = Math.max(...lines, fallback[7]);
+        return bounds;
+      }
+      return fallback;
+    }
+    async function parseOldPdf(pdfDoc) {
+      const pages = [];
+      for (let p = 1; p <= pdfDoc.numPages; p++) {
+        const page = await pdfDoc.getPage(p);
+        const vp = page.getViewport({ scale: 1 });
+        const tc = await page.getTextContent();
+        const items = tc.items
+          .filter(it => it.str && it.str.trim())
+          .map(it => ({
+            str: it.str,
+            x: ptToMm(it.transform[4]),
+            y: ptToMm(vp.height - it.transform[5]),
+            w: ptToMm(it.width || 0),
+            h: ptToMm(it.height || Math.abs(it.transform[3]) || 0)
+          }));
+        const { hLines, vSegs } = await extractTableLines(page, vp.height);
+        pages.push({ pageNo: p, items, hLines, vSegs });
+      }
+      const p1 = pages[0];
+      const p1Lines = groupLines(p1.items, 1.8);
+      const out = { no: '', date: '', valid: '', by: '', att: '', to: '', work: '', cname: '', caddr: '', cpan: '', cgst: '', cphone: '', gst: 'none', terms: '', items: [] };
+
+      const qForIdx = p1Lines.findIndex(l => /Quotation\s+For:/i.test(joinLine(l.items)));
+      const toHdrIdx = p1Lines.findIndex(l => { const t = joinLine(l.items); return /\bTo,?\b/i.test(t) && /Work\s+Details/i.test(t); });
+      const itemsHdrIdx = p1Lines.findIndex(l => { const t = joinLine(l.items); return /DESCRIPTION/i.test(t) && /HSN/i.test(t); });
+
+      // Detect column bounds on page 1 header early so To/Work Details can reuse col 2 divider
+      const p1ColBounds = itemsHdrIdx >= 0
+        ? findTableColBounds(p1Lines[itemsHdrIdx].items, p1.vSegs, p1Lines[itemsHdrIdx].y)
+        : [10, 23, 91, 111, 132, 148, 172, 200];
+
+      // 1. Header left (Quotation For) and right (Date / Quotation # / Valid until / Prepared by)
+      const hdrStartY = qForIdx >= 0 ? p1Lines[qForIdx].y + 1.5 : 55;
+      const hdrEndY = toHdrIdx >= 0 ? p1Lines[toHdrIdx].y - 3 : (itemsHdrIdx >= 0 ? p1Lines[itemsHdrIdx].y - 10 : 100);
+      const leftLines = groupLines(p1.items.filter(i => i.x < 130 && i.y > hdrStartY && i.y < hdrEndY), 1.8);
+      const custLines = [];
+      for (const l of leftLines) {
+        const t = joinLine(l.items);
+        if (!t) continue;
+        if (/^KIND\.?\s+ATT\.?\s*/i.test(t) && !out.att) {
+          out.att = t.replace(/^KIND\.?\s+ATT\.?\s*/i, '').trim();
+        } else {
+          custLines.push(t);
+        }
+      }
+      if (custLines.length) {
+        out.cname = custLines[0];
+        const addr = [];
+        for (let i = 1; i < custLines.length; i++) {
+          const line = custLines[i];
+          if (/PAN:|GST:|Phone:/i.test(line)) {
+            const pm = line.match(/PAN:\s*([A-Z0-9]+)/i);
+            const gm = line.match(/GST:\s*([A-Z0-9]+)/i);
+            const phm = line.match(/Phone:\s*(.+?)(?=\s{2,}|PAN:|GST:|$)/i);
+            if (pm) out.cpan = pm[1].trim();
+            if (gm) out.cgst = gm[1].trim();
+            if (phm) out.cphone = phm[1].trim();
+          } else {
+            addr.push(line);
+          }
+        }
+        out.caddr = addr.join(', ');
+      }
+      const rightLines = groupLines(p1.items.filter(i => i.x >= 130 && i.y > hdrStartY - 6 && i.y < hdrEndY), 1.8);
+      let activeKey = '';
+      for (const l of rightLines) {
+        const t = joinLine(l.items);
+        let m;
+        if ((m = t.match(/\bDate:?\s*(\d{1,2}[\/-]\d{1,2}[\/-]\d{4})/i))) { out.date = ymd(m[1]); activeKey = 'date'; }
+        else if ((m = t.match(/Quotation\s*#:?\s*(\d+)/i))) { out.no = m[1]; activeKey = 'no'; }
+        else if ((m = t.match(/(?:Quotation\s+)?Valid\s+until:?\s*(\d{1,2}[\/-]\d{1,2}[\/-]\d{4})/i))) { out.valid = ymd(m[1]); activeKey = 'valid'; }
+        else if ((m = t.match(/Prepared\s+by:?\s*(.*)$/i))) { out.by = m[1].trim() === '-' ? '' : m[1].trim(); activeKey = 'by'; }
+        else if (activeKey === 'by' && t && t !== '-') { out.by = (out.by ? out.by + ' ' : '') + t; }
+      }
+
+      // 2. To, and Work Details box
+      if (toHdrIdx >= 0 && itemsHdrIdx > toHdrIdx) {
+        const toStartY = p1Lines[toHdrIdx].y + 2;
+        const toEndY = p1Lines[itemsHdrIdx].y - 2.5;
+        const splitX = p1ColBounds[2] || 91;
+        const toItems = p1.items.filter(i => i.y > toStartY && i.y < toEndY && i.x < splitX);
+        const workItems = p1.items.filter(i => i.y > toStartY && i.y < toEndY && i.x >= splitX);
+        out.to = groupLines(toItems, 1.8).map(l => joinLine(l.items)).join(' ').trim();
+        out.work = groupLines(workItems, 1.8).map(l => joinLine(l.items)).join(' ').trim();
+      }
+
+      // 3. Items table across all pages
+      let inTable = false, inTerms = false, foundTotal = false;
+      let colBounds = p1ColBounds;
+      const termLines = [];
+      let totalLinesText = [];
+
+      for (const pg of pages) {
+        const lines = groupLines(pg.items, 1.8);
+        const startedInTable = inTable;
+        let tableStartY = -1, tableEndY = 290, totalLineY = null;
+        let pageItemsHdrY = null;
+
+        for (const l of lines) {
+          const t = joinLine(l.items);
+          const isHdr = /DESCRIPTION/i.test(t) && /HSN/i.test(t);
+          if (isHdr) {
+            inTable = true;
+            pageItemsHdrY = l.y;
+            colBounds = findTableColBounds(l.items, pg.vSegs, l.y);
+            tableStartY = l.y + 2.2;
+            continue;
+          }
+          if (!inTable && !foundTotal && !inTerms) continue;
+          if (/For\s+Suraj\s+Engineering|Authorised\s+signature|THANK\s+YOU\s+FOR\s+YOUR\s+BUSINESS/i.test(t)) {
+            if (tableEndY === 290) tableEndY = l.y - 2;
+            inTable = false; inTerms = false;
+            continue;
+          }
+          if (/^Page\s+\d+\s+of\s+\d+$/i.test(t)) continue;
+
+          const rightStr = joinLine(l.items.filter(i => i.x >= 115));
+          const leftStr = joinLine(l.items.filter(i => i.x < 115));
+          const isTotalRow = /^(Total|CGST|SGST|IGST|Grand\s+total)\b/i.test(rightStr);
+          const isTermsHdr = /T(?:ER|RE)MS\s*&\s*CONDITIONS?/i.test(leftStr) || /T(?:ER|RE)MS\s*&\s*CONDITIONS?/i.test(t);
+
+          if (inTable && isTotalRow) {
+            if (tableEndY === 290) { tableEndY = l.y - 2.0; totalLineY = l.y; }
+            foundTotal = true;
+            inTable = false;
+          }
+          if (foundTotal && rightStr) {
+            totalLinesText.push(rightStr);
+          }
+          if (isTermsHdr) {
+            if (tableEndY === 290) tableEndY = l.y - 2;
+            inTable = false;
+            inTerms = true;
+            continue;
+          }
+          if (inTerms && leftStr) {
+            termLines.push({ y: l.y, items: l.items.filter(i => i.x < 115) });
+          }
+        }
+
+        // Extract item rows on this page using horizontal grid lines when available
+        if (tableStartY > 0 || startedInTable) {
+          const yMin = pageItemsHdrY !== null ? pageItemsHdrY + 2.2 : 10;
+          const bodyItems = pg.items.filter(i => i.y > yMin && i.y < tableEndY);
+          if (bodyItems.length) {
+            const rowYMax = totalLineY !== null ? totalLineY : tableEndY + 2.5;
+            const rowYs = pg.hLines.filter(y => y > (pageItemsHdrY !== null ? pageItemsHdrY + 1 : 9) && y < rowYMax);
+            const colIdx = x => {
+              for (let c = 0; c < 7; c++) if (x < colBounds[c + 1]) return c;
+              return 6;
+            };
+            const pushRow = rItems => {
+              const cols = Array.from({ length: 7 }, () => []);
+              for (const it of rItems) cols[colIdx(it.x + 0.5)].push(it);
+              // Safety: if col 0 contains non-serial-number text (e.g. description shifted left), keep it in DESCRIPTION
+              const srItems = [];
+              const extraDesc = [];
+              for (const it of cols[0]) {
+                if (/^\d{1,3}\.?$/.test(it.str.trim())) srItems.push(it);
+                else extraDesc.push(it);
+              }
+              const descItems = extraDesc.length ? [...extraDesc, ...cols[1]] : cols[1];
+              const d = groupLines(descItems, 1.8).map(l => joinLine(l.items)).join(' ').trim();
+              const h = joinLine(cols[2]).trim();
+              const q = cleanNum(joinLine(cols[3]));
+              const u = joinLine(cols[4]).trim();
+              const p = cleanNum(joinLine(cols[5]));
+              if (d || q) out.items.push({ d, h, q, u, p });
+            };
+            if (rowYs.length >= 2) {
+              for (let r = 0; r < rowYs.length - 1; r++) {
+                const slice = bodyItems.filter(i => i.y >= rowYs[r] - 0.5 && i.y < rowYs[r + 1] - 0.5);
+                if (slice.length) pushRow(slice);
+              }
+              // Capture any text sitting just below the last detected line (if bottom border was clipped)
+              const tailSlice = bodyItems.filter(i => i.y >= rowYs[rowYs.length - 1] - 0.5);
+              if (tailSlice.length) pushRow(tailSlice);
+            } else {
+              // Fallback: split by large vertical gaps between text lines
+              const bLines = groupLines(bodyItems, 1.8);
+              let cur = [];
+              for (let li = 0; li < bLines.length; li++) {
+                if (li > 0 && bLines[li].y - bLines[li - 1].y > 6.5 && cur.length) {
+                  pushRow(cur); cur = [];
+                }
+                cur.push(...bLines[li].items);
+              }
+              if (cur.length) pushRow(cur);
+            }
+          }
+        }
+      }
+
+      // 4. GST selection from Totals box (ignore rows showing "-" or 0)
+      const taxAmt = re => {
+        for (const line of totalLinesText) {
+          if (!re.test(line)) continue;
+          const after = line.replace(re, '').replace(/\d+\s*%/, '');
+          const n = parseFloat(cleanNum(after));
+          if (n > 0) return n;
+        }
+        return 0;
+      };
+      if (taxAmt(/IGST/i) > 0) out.gst = 'i';
+      else if (taxAmt(/CGST/i) > 0 || taxAmt(/SGST/i) > 0) out.gst = 'cs';
+      else out.gst = 'none';
+
+      // 5. Terms & conditions (group numbered entries)
+      const terms = [];
+      for (const l of termLines) {
+        const first = l.items[0];
+        const t = joinLine(l.items);
+        if (!t) continue;
+        if (first.x < 18 && /^\d+\.$/.test(first.str.trim())) {
+          const rest = joinLine(l.items.slice(1)).trim();
+          terms.push(rest);
+        } else if (terms.length) {
+          terms[terms.length - 1] += ' ' + t;
+        } else {
+          terms.push(t.replace(/^\d+\.\s*/, ''));
+        }
+      }
+      out.terms = terms.filter(Boolean).join('\n');
+      return out;
+    }
+    async function handlePdfUpload(file) {
+      if (!file) return;
+      setStatus('Reading PDF...', 'ok');
+      try {
+        const buf = await file.arrayBuffer();
+        const bytes = new Uint8Array(buf);
+        let q = decodeQuoteData(bytes), exact = !!q;
+        if (!q) {
+          if (!window.pdfjsLib) {
+            setStatus('PDF reader did not load. Check your internet connection and try again.', 'err');
+            return;
+          }
+          const pdfDoc = await window.pdfjsLib.getDocument({ data: bytes }).promise;
+          try {
+            const meta = await pdfDoc.getMetadata();
+            const kw = meta && meta.info && meta.info.Keywords;
+            const fromMeta = decodeQuoteText(kw);
+            if (fromMeta) { q = fromMeta; exact = true; }
+          } catch { }
+          if (!q) {
+            q = await parseOldPdf(pdfDoc);
+          }
+        }
+        const hasData = q && (q.no || q.cname || q.work || (q.items && q.items.length));
+        if (!hasData) {
+          setStatus('Could not find quotation details in this PDF. Please upload a PDF generated by this tool.', 'err');
+          return;
+        }
+        q.items = Array.isArray(q.items) ? q.items : [];
+        opened = Number(q.no) || null;
+        load(q);
+        scrollTo(0, 0);
+        if (exact) {
+          setStatus(`Loaded Quotation No. ${q.no || '-'} from "${file.name}". Edit any details above and click "Save and download PDF".`, 'ok');
+        } else {
+          setStatus(`Loaded Quotation No. ${q.no || '-'} from "${file.name}" (older PDF text scan). Please check all fields before clicking "Save and download PDF".`, 'warn');
+        }
+      } catch (err) {
+        console.error(err);
+        setStatus('Failed to read PDF: ' + (err && err.message ? err.message : 'invalid file.'), 'err');
+      }
+    }
     document.body.insertAdjacentHTML('beforeend', '<datalist id="units"><option>NOS<option>AU<option>KG<option>SQ.FT<option>RFT</datalist>');
     document.querySelector('main').oninput = calc;
     $('add').onclick = () => { addItem(); calc() };
     $('save').onclick = () => { if (save()) alert('Saved') };
     $('pdf').onclick = () => { const o = save(); if (o) makePDF(o) };
-    $('new').onclick = () => { if (confirm('Start a new quotation? Unsaved changes will be lost.')) { fresh(); scrollTo(0, 0) } };
+    $('uploadPdf').onclick = () => { $('pdfFile').value = ''; $('pdfFile').click(); };
+    $('pdfFile').onchange = e => { handlePdfUpload(e.target.files[0]); };
+    $('new').onclick = () => { if (confirm('Start a new quotation? Unsaved changes will be lost.')) { setStatus(''); fresh(); scrollTo(0, 0) } };
     fresh(); list();
   </script>
 </body>
